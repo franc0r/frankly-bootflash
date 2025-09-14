@@ -6,7 +6,8 @@ This Rust CLI tool flashes the Francor Frankly-Bootloader to blank microcontroll
 
 - **ELF Processing**: Parses bootloader ELF files and modifies device identification data
 - **Hardware Programming**: Uses probe-rs for reliable STM32 chip programming
-- **Safe Operations**: Detects existing device data and prompts for confirmation before overwriting
+- **Safe Operations**: Detects existing device data on-chip and in ELF files, with interactive prompts for overwrite confirmation
+- **Smart Device Management**: Option to preserve existing device identification or flash with current data
 - **Testing Support**: Comprehensive dry-run mode for testing without hardware
 - **Production Ready**: Automatic production date calculation and validation
 
@@ -48,8 +49,11 @@ frankly-bootflash flash --chip STM32F103C8 --elf-file bootloader.elf --vendor-id
 # Test without hardware (dry-run with hex values)
 frankly-bootflash flash --chip STM32F103C8 --elf-file bootloader.elf --vendor-id 0x12345678 --product-id 0x87654321 --dry-run
 
-# Verbose output for detailed information
+# Verbose output for detailed information and step-by-step progress
 frankly-bootflash flash --chip STM32F103C8 --elf-file bootloader.elf --vendor-id 0x12345678 --product-id 0x87654321 --verbose
+
+# Real hardware example with STM32G431RB (tested configuration)
+frankly-bootflash flash --chip STM32G431RB --elf-file data/franklyboot_nucleo_g431rb.elf --vendor-id 0x11111111 --product-id 0x22222222 --verbose
 ```
 
 ### Create Sample ELF
@@ -87,12 +91,32 @@ The dry-run mode validates:
 
 ## Device Identification Process
 
-The tool modifies the device identification array in the `._dev_ident` section with:
+The tool manages device identification through a comprehensive multi-step process:
 
+### Step 1: ELF File Analysis
+Parses the bootloader ELF file and locates the `._dev_ident` section containing the device identification array.
+
+### Step 2: Hardware Connection and Verification
+Connects to the target microcontroller and reads existing device identification data from flash memory.
+
+### Step 3: Smart Conflict Resolution
+If device identification already exists on the chip:
+1. **First Prompt**: "Device identification already exists on chip. Overwrite? (y/N)"
+   - **Yes**: Proceeds to overwrite with new vendor/product IDs
+   - **No**: Presents second option
+2. **Second Prompt**: "Flash bootloader with existing device identification? (y/N)"
+   - **Yes**: Flashes bootloader while preserving existing device data
+   - **No**: Cancels operation safely
+
+### Step 4: Data Modification
+The device identification array contains:
 - **Vendor ID**: 32-bit identifier provided via command line
 - **Product ID**: 32-bit identifier provided via command line
 - **Production Date**: Automatically calculated as seconds since January 1, 2020
 - **Unused**: Reserved field (set to 0xFFFFFFFF)
+
+### Step 5: Flash Programming
+Programs the modified bootloader to the target microcontroller and resets the device.
 
 The bootloader must contain an uninitialized device identification array:
 

@@ -6,7 +6,7 @@ use std::path::Path;
 
 pub struct ElfProcessor {
     elf_data: Vec<u8>,
-    elf: Elf<'static>,
+    pub elf: Elf<'static>,
 }
 
 impl ElfProcessor {

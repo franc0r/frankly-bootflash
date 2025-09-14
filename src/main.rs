@@ -91,33 +91,102 @@ fn execute_flash_command(
         println!();
     }
 
-    // Step 2: Check if device identification is already present
-    if verbose { println!("Step 2: Checking existing device identification..."); }
-    if let Some(existing_ident) = elf_processor.read_device_ident(device_ident_variable)? {
-        if existing_ident.is_programmed() {
+    // Step 2: Connect to hardware and check on-chip device identification
+    if verbose { println!("Step 2: Connecting to target chip..."); }
+    if !dry_run {
+        let mut flasher = Flasher::connect(chip)?;
+        if verbose {
+            println!("{}", flasher.get_target_info());
+        }
+
+        // Find the device identification address in the ELF
+        if let Some(section_offset) = elf_processor.find_device_ident_section(device_ident_variable)? {
+            // Calculate the hardware address based on ELF section information
+            let hardware_address = calculate_hardware_address(&elf_processor, section_offset)?;
+
             if verbose {
-                println!("Existing device identification found:");
+                println!("Step 3: Reading on-chip device identification...");
+                println!("Device identification address: 0x{:08X}", hardware_address);
+            }
+
+            // Read device identification from hardware
+            match flasher.read_device_ident(hardware_address) {
+                Ok(hardware_data) => {
+                    let hardware_ident = DeviceIdent::from_array(hardware_data);
+
+                    if hardware_ident.is_programmed() {
+                        if verbose {
+                            println!("On-chip device identification found:");
+                            println!("{}", hardware_ident);
+                            println!();
+                        } else {
+                            println!("⚠️  Device already programmed on hardware (Vendor: 0x{:08X}, Product: 0x{:08X})",
+                                    hardware_ident.vendor_id, hardware_ident.product_id);
+                        }
+
+                        if !prompt_user_confirmation("Device identification already exists on chip. Overwrite?")? {
+                            // User chose not to overwrite - ask if they want to flash with existing data
+                            if prompt_user_confirmation("Flash bootloader with existing device identification?")? {
+                                if verbose {
+                                    println!("Proceeding with existing device identification:");
+                                    println!("{}", hardware_ident);
+                                } else {
+                                    println!("Using existing device identification (Vendor: 0x{:08X}, Product: 0x{:08X})",
+                                            hardware_ident.vendor_id, hardware_ident.product_id);
+                                }
+
+                                // Detach temporarily - we'll reconnect later for flashing
+                                flasher.detach()?;
+
+                                if verbose { println!(); }
+
+                                // Skip device identification creation and ELF modification
+                                // Jump directly to flashing the original ELF
+                                return flash_bootloader_with_existing_ident(chip, &elf_processor, verbose);
+                            } else {
+                                println!("Operation cancelled by user.");
+                                flasher.detach()?;
+                                return Ok(());
+                            }
+                        }
+                    } else if verbose {
+                        println!("On-chip device identification not programmed (all 0xFFFFFFFF)");
+                    }
+                }
+                Err(e) => {
+                    if verbose {
+                        println!("Warning: Could not read device identification from hardware: {}", e);
+                        println!("Proceeding with flashing...");
+                    }
+                }
+            }
+        } else {
+            println!("⚠️  No device identification section found in ELF - this may cause issues!");
+        }
+
+        // Detach temporarily - we'll reconnect later for flashing
+        flasher.detach()?;
+
+        if verbose { println!(); }
+    } else {
+        // Dry-run mode: only check ELF file
+        if verbose { println!("Step 3: Checking ELF device identification (dry-run)..."); }
+        if let Some(existing_ident) = elf_processor.read_device_ident(device_ident_variable)? {
+            if existing_ident.is_programmed() && verbose {
+                println!("ELF contains device identification:");
                 println!("{}", existing_ident);
                 println!();
-            } else {
-                println!("⚠️  Device already programmed (Vendor: 0x{:08X}, Product: 0x{:08X})",
-                        existing_ident.vendor_id, existing_ident.product_id);
+            } else if verbose {
+                println!("Device identification section found but not programmed in ELF");
             }
-
-            if !prompt_user_confirmation("Device identification is already present. Overwrite?")? {
-                println!("Operation cancelled by user.");
-                return Ok(());
-            }
-        } else if verbose {
-            println!("Device identification section found but not programmed (all 0xFFFFFFFF)");
+        } else {
+            println!("⚠️  No device identification section found - this may cause issues!");
         }
-    } else {
-        println!("⚠️  No device identification section found - this may cause issues!");
+        if verbose { println!(); }
     }
-    if verbose { println!(); }
 
-    // Step 3: Create new device identification
-    if verbose { println!("Step 3: Creating new device identification..."); }
+    // Step 4: Create new device identification
+    if verbose { println!("Step 4: Creating new device identification..."); }
     let new_device_ident = DeviceIdent::new(vendor_id, product_id);
     if verbose {
         println!("New device identification:");
@@ -125,19 +194,14 @@ fn execute_flash_command(
         println!();
     }
 
-    // Step 4: Modify the ELF file
-    if verbose { println!("Step 4: Modifying ELF file..."); }
+    // Step 5: Modify the ELF file
+    if verbose { println!("Step 5: Modifying ELF file..."); }
     elf_processor.modify_device_ident(device_ident_variable, &new_device_ident)?;
     if verbose { println!(); }
 
     if dry_run {
-        // Steps 5-8: Simulate hardware operations
+        // Steps 6: Simulate hardware operations
         if verbose {
-            println!("Step 5: [DRY-RUN] Simulating connection to target chip...");
-            println!("✓ Would connect to target: {}", chip);
-            println!("✓ Target information would be retrieved");
-            println!();
-
             println!("Step 6: [DRY-RUN] Simulating flash operation...");
             println!(
                 "✓ Would flash {} bytes to target",
@@ -175,8 +239,8 @@ fn execute_flash_command(
             println!("✅ Dry-run completed successfully - {} bytes ready for flashing", elf_processor.get_data().len());
         }
     } else {
-        // Steps 5-8: Real hardware operations
-        if verbose { println!("Step 5: Connecting to target chip..."); }
+        // Steps 6-8: Real hardware operations (reconnect for flashing)
+        if verbose { println!("Step 6: Reconnecting to target chip..."); }
         let mut flasher = Flasher::connect(chip)?;
         if verbose {
             println!("{}", flasher.get_target_info());
@@ -184,19 +248,19 @@ fn execute_flash_command(
         }
 
         if verbose {
-            println!("Step 6: Flashing modified bootloader...");
+            println!("Step 7: Flashing modified bootloader...");
         } else {
             println!("Programming {} bytes...", elf_processor.get_data().len());
         }
         flasher.flash_elf_data(elf_processor.get_data())?;
         if verbose { println!(); }
 
-        // Step 7: Reset target
-        if verbose { println!("Step 7: Resetting target..."); }
+        // Step 8: Reset target
+        if verbose { println!("Step 8: Resetting target..."); }
         flasher.reset_target()?;
         if verbose { println!(); }
 
-        // Step 8: Clean up
+        // Step 9: Clean up
         flasher.detach()?;
 
         if verbose {
@@ -221,4 +285,60 @@ fn prompt_user_confirmation(message: &str) -> Result<bool> {
 
     let input = input.trim().to_lowercase();
     Ok(input == "y" || input == "yes")
+}
+
+/// Flash bootloader with existing device identification (no modification)
+fn flash_bootloader_with_existing_ident(
+    chip: &str,
+    elf_processor: &ElfProcessor,
+    verbose: bool,
+) -> Result<()> {
+    // Connect to hardware for flashing
+    if verbose { println!("Step 4: Reconnecting to target chip for flashing..."); }
+    let mut flasher = Flasher::connect(chip)?;
+    if verbose {
+        println!("{}", flasher.get_target_info());
+        println!();
+    }
+
+    if verbose {
+        println!("Step 5: Flashing original bootloader...");
+    } else {
+        println!("Programming {} bytes with existing device identification...", elf_processor.get_data().len());
+    }
+    flasher.flash_elf_data(elf_processor.get_data())?;
+    if verbose { println!(); }
+
+    // Reset target
+    if verbose { println!("Step 6: Resetting target..."); }
+    flasher.reset_target()?;
+    if verbose { println!(); }
+
+    // Clean up
+    flasher.detach()?;
+
+    if verbose {
+        println!("✅ Bootloader flashing completed successfully!");
+        println!("The device retains its existing identification and is ready for firmware updates.");
+    } else {
+        println!("✅ Programming completed successfully (existing identification preserved)");
+    }
+
+    Ok(())
+}
+
+/// Calculate hardware address from ELF section information
+fn calculate_hardware_address(elf_processor: &ElfProcessor, _section_offset: usize) -> Result<u64> {
+    // Find the ._dev_ident section to get its virtual address
+    let elf = &elf_processor.elf;
+
+    for section in &elf.section_headers {
+        if let Some(section_name) = elf.shdr_strtab.get_at(section.sh_name) {
+            if section_name == "._dev_ident" {
+                return Ok(section.sh_addr as u64);
+            }
+        }
+    }
+
+    anyhow::bail!("Could not find ._dev_ident section virtual address");
 }

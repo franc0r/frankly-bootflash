@@ -4,12 +4,16 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-This is a Rust CLI tool called `frankly-bootflash` that flashes the Francor Frankly-Bootloader to blank microcontrollers. The tool:
+This is a complete Rust CLI tool called `frankly-bootflash` that safely flashes the Francor Frankly-Bootloader to microcontrollers. The tool:
 
-- Takes an ELF file containing the bootloader
+- Parses ELF files and locates device identification sections using goblin
+- Reads existing device identification data from both ELF files and target hardware
+- Provides interactive prompts for safe overwrite/preservation of existing data
 - Updates device identification data (vendor ID, product ID, production date)
-- Flashes the modified bootloader to STM32 chips using probe-rs and cargo flash
-- Manages a device identification array stored in a special flash section
+- Flashes bootloaders to STM32 chips using probe-rs with comprehensive error handling
+- Supports both verbose and concise output modes
+- Includes dry-run mode for testing without hardware
+- Validates hexadecimal and decimal input with 32-bit range checking
 
 ## Development Commands
 
@@ -50,33 +54,78 @@ cargo clippy
 
 ## CLI Usage
 
+### Flash Command
 ```bash
-frankly-bootflash flash --elf-file $ELF_FILENAME --vendor-id $VENDOR_ID --product-id $PRODUCT_ID --device-ident-variable $DEVICE_IDENT_VAR_NAME
+frankly-bootflash flash --chip $CHIP_NAME --elf-file $ELF_FILENAME --vendor-id $VENDOR_ID --product-id $PRODUCT_ID [OPTIONS]
 ```
 
-Arguments:
-- `chip $CHIP_NAME` - Target chip name
-- `vendor-id` - 32-bit unsigned int vendor identifier
-- `product-id` - 32-bit unsigned int product identifier
-- `elf-file` - ELF file containing the bootloader
-- `device-ident` - Device ident variable name (optional; default: `__DEVICE_IDENT__`)
+**Required Arguments:**
+- `--chip` - Target chip name for probe-rs (e.g., STM32F103C8, STM32G431RB)
+- `--elf-file` - ELF file containing the bootloader
+- `--vendor-id` - 32-bit vendor identifier (supports hex with 0x prefix or decimal)
+- `--product-id` - 32-bit product identifier (supports hex with 0x prefix or decimal)
+
+**Optional Arguments:**
+- `--device-ident-variable` - Device ident variable name (default: `__DEVICE_IDENT__`)
+- `--dry-run` - Simulate operations without actual flashing
+- `--verbose` / `-v` - Enable detailed progress output
+
+### Create Sample ELF Command
+```bash
+frankly-bootflash create-sample-elf --output $OUTPUT_FILE
+```
+
+**Examples:**
+```bash
+# Flash with hex values and verbose output
+frankly-bootflash flash --chip STM32G431RB --elf-file bootloader.elf --vendor-id 0x12345678 --product-id 0x87654321 --verbose
+
+# Test without hardware
+frankly-bootflash flash --chip STM32F103C8 --elf-file bootloader.elf --vendor-id 305419896 --product-id 2271560481 --dry-run
+
+# Create test ELF
+frankly-bootflash create-sample-elf --output test.elf
+```
 
 ## Project Structure
 
-- `src/main.rs` - Main CLI entry point (currently placeholder)
-- `Cargo.toml` - Project configuration with Rust 2024 edition
+- `src/main.rs` - Main CLI entry point with complete execution flow and user interaction
+- `src/cli.rs` - Command-line argument parsing with clap derive macros and hex/decimal validation
+- `src/device_ident.rs` - Device identification data structures and production date calculation
+- `src/elf_processor.rs` - ELF file parsing and modification using goblin crate
+- `src/flasher.rs` - probe-rs integration for hardware programming and memory reading
+- `src/test_utils.rs` - Sample ELF file generation for testing purposes
+- `data/franklyboot_nucleo_g431rb.elf` - Real STM32G431RB bootloader for testing
+- `Cargo.toml` - Project configuration with Rust 2024 edition and all dependencies
 
 ## Architecture Notes
 
-The tool needs to implement:
+The tool implements a complete bootloader flashing solution:
 
-1. **ELF File Processing**: Parse ELF files to locate and modify the device identification array
-2. **Device Identification Management**:
-   - Find the `__DEVICE_IDENT__` variable in the `._dev_ident` section
-   - Check if identification data already exists (not 0xFFFFFFFF)
-   - Update with vendor ID, product ID, and calculated production date (seconds since 01.01.2020)
-3. **Flash Programming**: Use probe-rs/cargo flash to program STM32 chips
-4. **CLI Interface**: Command-line argument parsing and user interaction
+1. **ELF File Processing**:
+   - Parses ELF files using goblin crate to locate `._dev_ident` section
+   - Modifies device identification array in memory before flashing
+   - Validates ELF structure and section availability
+
+2. **Hardware Interface**:
+   - Connects to STM32 chips using probe-rs with automatic probe detection
+   - Reads existing device identification from target chip memory
+   - Programs ELF data with proper segment handling and address mapping
+   - Performs target reset after programming
+
+3. **Smart Device Management**:
+   - Detects existing device identification on both ELF and hardware
+   - Interactive prompts for overwrite confirmation with two-stage decision process
+   - Option to preserve existing identification while flashing new bootloader
+   - Safe cancellation at any stage
+
+4. **Production-Ready Features**:
+   - Automatic production date calculation (seconds since 2020-01-01)
+   - Comprehensive error handling with detailed context
+   - Verbose and concise output modes
+   - Dry-run testing without hardware requirements
+   - Hexadecimal input support with 0x prefix recognition
+   - 32-bit range validation for vendor/product IDs
 
 The device identification array structure (from bootloader C code):
 ```c
@@ -85,3 +134,39 @@ volatile uint32_t __DEVICE_IDENT__[4U] __attribute__((section("._dev_ident"))) =
 ```
 
 Array indices: [0] = vendor_id, [1] = product_id, [2] = production_date, [3] = unused
+
+## Implementation Status
+
+✅ **Complete Implementation** - All features fully implemented and tested:
+- ELF file parsing and modification
+- Hardware connection and programming via probe-rs
+- Device identification reading from target chips
+- Interactive user prompts with overwrite protection
+- Hexadecimal and decimal input parsing with validation
+- Verbose/concise output modes
+- Dry-run testing capabilities
+- Sample ELF generation for testing
+- Full hardware testing with STM32G431RB
+
+## Testing
+
+The tool includes comprehensive testing capabilities:
+
+**Hardware Testing:**
+```bash
+# Test with real STM32G431RB hardware
+cargo run -- flash --chip STM32G431RB --elf-file data/franklyboot_nucleo_g431rb.elf --vendor-id 0x12345678 --product-id 0x87654321 --verbose
+```
+
+**Dry-run Testing:**
+```bash
+# Create sample ELF and test without hardware
+cargo run -- create-sample-elf --output test.elf
+cargo run -- flash --chip STM32F103C8 --elf-file test.elf --vendor-id 0x11111111 --product-id 0x22222222 --dry-run --verbose
+```
+
+**User Interaction Testing:**
+```bash
+# Test overwrite prompts (requires hardware with existing device data)
+printf "n\ny\n" | cargo run -- flash --chip STM32G431RB --elf-file data/franklyboot_nucleo_g431rb.elf --vendor-id 0x33333333 --product-id 0x44444444
+```
