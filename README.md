@@ -29,8 +29,8 @@ frankly-bootflash flash --chip <CHIP> --elf-file <FILE> --vendor-id <ID> --produ
 **Required Arguments:**
 - `--chip <CHIP>`: Target chip name for probe-rs (e.g., STM32F103C8)
 - `--elf-file <FILE>`: ELF file containing the bootloader
-- `--vendor-id <ID>`: 32-bit unsigned vendor identifier (decimal)
-- `--product-id <ID>`: 32-bit unsigned product identifier (decimal)
+- `--vendor-id <ID>`: 32-bit unsigned vendor identifier (decimal or hex with 0x prefix)
+- `--product-id <ID>`: 32-bit unsigned product identifier (decimal or hex with 0x prefix)
 
 **Optional Arguments:**
 - `--device-ident-variable <VAR>`: Device identification variable name (default: `__DEVICE_IDENT__`)
@@ -38,11 +38,14 @@ frankly-bootflash flash --chip <CHIP> --elf-file <FILE> --vendor-id <ID> --produ
 
 **Example:**
 ```bash
-# Flash to real hardware
+# Flash to real hardware (using hex values)
+frankly-bootflash flash --chip STM32F103C8 --elf-file bootloader.elf --vendor-id 0x12345678 --product-id 0x87654321
+
+# Flash to real hardware (using decimal values)
 frankly-bootflash flash --chip STM32F103C8 --elf-file bootloader.elf --vendor-id 305419896 --product-id 2271560481
 
-# Test without hardware (dry-run)
-frankly-bootflash flash --chip STM32F103C8 --elf-file bootloader.elf --vendor-id 305419896 --product-id 2271560481 --dry-run
+# Test without hardware (dry-run with hex values)
+frankly-bootflash flash --chip STM32F103C8 --elf-file bootloader.elf --vendor-id 0x12345678 --product-id 0x87654321 --dry-run
 ```
 
 ### Create Sample ELF
@@ -69,7 +72,7 @@ The tool includes comprehensive testing capabilities that don't require physical
 
 2. **Run in dry-run mode:**
    ```bash
-   frankly-bootflash flash --chip STM32F103C8 --elf-file test.elf --vendor-id 305419896 --product-id 2271560481 --dry-run
+   frankly-bootflash flash --chip STM32F103C8 --elf-file test.elf --vendor-id 0x12345678 --product-id 0x87654321 --dry-run
    ```
 
 The dry-run mode validates:
