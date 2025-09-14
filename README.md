@@ -117,6 +117,41 @@ frankly-bootflash auto --chip STM32F103C8 --elf-file bootloader.elf --vendor-id 
 # Stop with Ctrl+C
 ```
 
+### Erase Command
+
+Completely erases all flash memory on the target chip:
+
+```bash
+frankly-bootflash erase --chip <CHIP> [OPTIONS]
+```
+
+**Required Arguments:**
+- `--chip <CHIP>`: Target chip name for probe-rs
+
+**Optional Arguments:**
+- `--verbose` / `-v`: Enable detailed progress output
+- `--dry-run`: Show what would be erased without actually erasing
+
+**Examples:**
+```bash
+# Erase chip with detailed output
+frankly-bootflash erase --chip STM32G431RB --verbose
+
+# Test erase operation without actually erasing
+frankly-bootflash erase --chip STM32G431RB --dry-run --verbose
+
+# Simple erase with minimal output
+frankly-bootflash erase --chip STM32F103C8
+```
+
+⚠️ **Warning:** This command permanently erases ALL data on the chip, including:
+- Device identification data
+- Application code
+- Bootloader
+- All configuration data
+
+Use this command to prepare chips for fresh programming or to recover from corrupted flash states.
+
 ## Testing Without Hardware
 
 The tool includes comprehensive testing capabilities that don't require physical hardware:

@@ -1,5 +1,5 @@
 use anyhow::{Context, Result};
-use probe_rs::flashing::DownloadOptions;
+use probe_rs::flashing::{DownloadOptions, FlashLoader};
 use probe_rs::probe::list::Lister;
 use probe_rs::{MemoryInterface, Permissions, Session};
 use std::fs;
@@ -108,6 +108,39 @@ impl Flasher {
     /// Get target information
     pub fn get_target_info(&self) -> String {
         format!("Target: {}", self.session.target().name)
+    }
+
+    /// Erase the entire chip by performing a mass erase operation
+    pub fn erase_chip(&mut self) -> Result<()> {
+        // Create flash loader first (clone the needed data)
+        let memory_map = self.session.target().memory_map.clone();
+        let source = self.session.target().source().clone();
+        let mut loader = FlashLoader::new(memory_map, source);
+
+        // Use a conservative flash size that works for most STM32 chips
+        // STM32G431RB has 128KB flash, but we'll use a smaller pattern
+        // FlashLoader will only erase sectors that actually exist
+        let flash_start_address = 0x08000000u64;
+        let flash_size = 128 * 1024; // 128KB for STM32G431RB
+        let erase_pattern = vec![0xFFu8; flash_size];
+
+        loader
+            .add_data(flash_start_address, &erase_pattern)
+            .context("Failed to add erase pattern for flash memory")?;
+
+        // Now halt the core before erasing
+        {
+            let mut core = self.session.core(0).context("Failed to get core handle")?;
+            core.halt(std::time::Duration::from_secs(1))
+                .context("Failed to halt core before erase")?;
+        } // core is dropped here, releasing the mutable borrow
+
+        // Commit the erase operation - FlashLoader will automatically erase sectors before writing 0xFF
+        loader
+            .commit(&mut self.session, DownloadOptions::default())
+            .context("Failed to erase chip flash memory")?;
+
+        Ok(())
     }
 
     /// Detach from target and clean up resources

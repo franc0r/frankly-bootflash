@@ -93,6 +93,19 @@ pub enum Commands {
         #[arg(long, default_value = "2")]
         poll_interval: u64,
     },
+    Erase {
+        /// Target chip name for probe-rs
+        #[arg(long)]
+        chip: String,
+
+        /// Enable verbose output with detailed progress information
+        #[arg(short, long)]
+        verbose: bool,
+
+        /// Dry-run mode: show what would be erased without actually erasing
+        #[arg(long)]
+        dry_run: bool,
+    },
 }
 
 #[cfg(test)]

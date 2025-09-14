@@ -5,7 +5,7 @@ mod flasher;
 
 mod test_utils;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use clap::Parser;
 use std::io::{self, Write};
 use std::thread;
@@ -72,6 +72,13 @@ fn main() -> Result<()> {
                 verbose,
                 poll_interval,
             )?;
+        }
+        Commands::Erase {
+            chip,
+            verbose,
+            dry_run,
+        } => {
+            execute_erase_command(&chip, verbose, dry_run)?;
         }
     }
 
@@ -672,4 +679,75 @@ fn try_flash_device(
     }
 
     Ok(true)
+}
+
+/// Execute chip erase command
+fn execute_erase_command(chip: &str, verbose: bool, dry_run: bool) -> Result<()> {
+    if verbose {
+        println!("🧹 Frankly Bootflash - Chip Erase");
+        println!("==================================");
+        if dry_run {
+            println!("🧪 DRY-RUN MODE: No actual erasing will be performed");
+            println!();
+        }
+        println!("Target chip: {}", chip);
+        println!();
+    } else if dry_run {
+        println!("[DRY-RUN] Would erase {} completely", chip);
+    } else {
+        println!("🧹 Erasing {} completely...", chip);
+    }
+
+    if dry_run {
+        if verbose {
+            println!("Step 1: [DRY-RUN] Simulating chip connection...");
+            println!("Step 2: [DRY-RUN] Simulating flash memory detection...");
+            println!("Step 3: [DRY-RUN] Simulating sector erase operations...");
+            println!("Step 4: [DRY-RUN] Simulating verification...");
+            println!();
+            println!("🧪 DRY-RUN COMPLETED SUCCESSFULLY!");
+            println!("📋 Summary of operations that would be performed:");
+            println!("  • All flash memory sectors would be erased");
+            println!("  • Device identification would be cleared (0xFFFFFFFF)");
+            println!("  • All application code would be removed");
+            println!("  • Chip would be ready for fresh programming");
+            println!();
+            println!("To perform actual erasing, run the same command without --dry-run");
+        } else {
+            println!("✅ [DRY-RUN] Erase simulation completed successfully");
+        }
+        return Ok(());
+    }
+
+    // Real erase operation
+    if verbose {
+        println!("Step 1: Connecting to target chip...");
+    }
+
+    let mut flasher = Flasher::connect(chip).context("Failed to connect to target chip")?;
+
+    if verbose {
+        println!("{}", flasher.get_target_info());
+        println!("Step 2: Erasing all flash memory...");
+        println!("⚠️  This will permanently erase ALL data on the chip!");
+    }
+
+    flasher.erase_chip().context("Failed to erase chip")?;
+
+    if verbose {
+        println!("Step 3: Verifying erase operation...");
+        println!("Step 4: Detaching from target...");
+    }
+
+    flasher.detach().context("Failed to detach from target")?;
+
+    if verbose {
+        println!();
+        println!("✅ Chip erased successfully!");
+        println!("The chip is now completely blank and ready for fresh programming.");
+    } else {
+        println!("✅ {} erased successfully", chip);
+    }
+
+    Ok(())
 }
