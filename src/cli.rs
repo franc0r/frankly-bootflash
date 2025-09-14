@@ -50,6 +50,14 @@ pub enum Commands {
         /// Enable verbose output with detailed progress information
         #[arg(short, long)]
         verbose: bool,
+
+        /// Automatically overwrite existing device identification without prompting
+        #[arg(long, conflicts_with = "keep_identification")]
+        overwrite_identification: bool,
+
+        /// Keep existing device identification and flash bootloader unchanged without prompting
+        #[arg(long, conflicts_with = "overwrite_identification")]
+        keep_identification: bool,
     },
     CreateSampleElf {
         /// Output path for the sample ELF file

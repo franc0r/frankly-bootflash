@@ -33,7 +33,6 @@ impl Flasher {
 
     /// Flash ELF data to the connected target
     pub fn flash_elf_data(&mut self, elf_data: &[u8]) -> Result<()> {
-
         // Create a temporary file for the ELF data since probe-rs typically works with files
         let temp_file =
             tempfile::NamedTempFile::new().context("Failed to create temporary file")?;
@@ -46,7 +45,6 @@ impl Flasher {
 
     /// Flash ELF file to the connected target
     pub fn flash_elf_file<P: AsRef<Path>>(&mut self, elf_path: P) -> Result<()> {
-
         // Read the ELF data and parse it with goblin
         let elf_data = fs::read(&elf_path)
             .with_context(|| format!("Failed to read ELF file: {}", elf_path.as_ref().display()))?;
@@ -92,7 +90,6 @@ impl Flasher {
     /// Read memory from target to verify device identification
     #[allow(dead_code)]
     pub fn read_device_ident(&mut self, address: u64) -> Result<[u32; 4]> {
-
         let mut core = self.session.core(0).context("Failed to get core handle")?;
 
         let mut buffer = [0u8; 16]; // 4 * u32 = 16 bytes

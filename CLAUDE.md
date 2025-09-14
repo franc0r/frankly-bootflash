@@ -69,6 +69,8 @@ frankly-bootflash flash --chip $CHIP_NAME --elf-file $ELF_FILENAME --vendor-id $
 - `--device-ident-variable` - Device ident variable name (default: `__DEVICE_IDENT__`)
 - `--dry-run` - Simulate operations without actual flashing
 - `--verbose` / `-v` - Enable detailed progress output
+- `--overwrite-identification` - Automatically overwrite existing device identification without prompting
+- `--keep-identification` - Keep existing device identification without prompting (mutually exclusive with `--overwrite-identification`)
 
 ### Create Sample ELF Command
 ```bash
@@ -85,6 +87,12 @@ frankly-bootflash flash --chip STM32F103C8 --elf-file bootloader.elf --vendor-id
 
 # Create test ELF
 frankly-bootflash create-sample-elf --output test.elf
+
+# Automated overwrite without prompts
+frankly-bootflash flash --chip STM32G431RB --elf-file bootloader.elf --vendor-id 0x12345678 --product-id 0x87654321 --overwrite-identification
+
+# Automated keep existing identification without prompts
+frankly-bootflash flash --chip STM32G431RB --elf-file bootloader.elf --vendor-id 0x12345678 --product-id 0x87654321 --keep-identification
 ```
 
 ## Project Structure
@@ -115,7 +123,9 @@ The tool implements a complete bootloader flashing solution:
 
 3. **Smart Device Management**:
    - Detects existing device identification on both ELF and hardware
+   - Three operation modes: interactive prompts, automated overwrite, automated preserve
    - Interactive prompts for overwrite confirmation with two-stage decision process
+   - Automated modes with `--overwrite-identification` and `--keep-identification` flags
    - Option to preserve existing identification while flashing new bootloader
    - Safe cancellation at any stage
 
@@ -167,6 +177,12 @@ cargo run -- flash --chip STM32F103C8 --elf-file test.elf --vendor-id 0x11111111
 
 **User Interaction Testing:**
 ```bash
-# Test overwrite prompts (requires hardware with existing device data)
+# Test interactive overwrite prompts (requires hardware with existing device data)
 printf "n\ny\n" | cargo run -- flash --chip STM32G431RB --elf-file data/franklyboot_nucleo_g431rb.elf --vendor-id 0x33333333 --product-id 0x44444444
+
+# Test automated overwrite without prompts
+cargo run -- flash --chip STM32G431RB --elf-file data/franklyboot_nucleo_g431rb.elf --vendor-id 0x11111111 --product-id 0x22222222 --overwrite-identification
+
+# Test automated keep identification without prompts
+cargo run -- flash --chip STM32G431RB --elf-file data/franklyboot_nucleo_g431rb.elf --vendor-id 0x33333333 --product-id 0x44444444 --keep-identification
 ```

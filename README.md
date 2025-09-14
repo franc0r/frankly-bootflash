@@ -37,6 +37,10 @@ frankly-bootflash flash --chip <CHIP> --elf-file <FILE> --vendor-id <ID> --produ
 - `--device-ident-variable <VAR>`: Device identification variable name (default: `__DEVICE_IDENT__`)
 - `--dry-run`: Simulate all operations without actual flashing
 - `--verbose` / `-v`: Enable detailed progress information and step-by-step output
+- `--overwrite-identification`: Automatically overwrite existing device identification without prompting
+- `--keep-identification`: Keep existing device identification and flash bootloader unchanged without prompting
+
+**Note:** The `--overwrite-identification` and `--keep-identification` flags are mutually exclusive.
 
 **Example:**
 ```bash
@@ -54,6 +58,12 @@ frankly-bootflash flash --chip STM32F103C8 --elf-file bootloader.elf --vendor-id
 
 # Real hardware example with STM32G431RB (tested configuration)
 frankly-bootflash flash --chip STM32G431RB --elf-file data/franklyboot_nucleo_g431rb.elf --vendor-id 0x11111111 --product-id 0x22222222 --verbose
+
+# Automatically overwrite existing device identification without prompting
+frankly-bootflash flash --chip STM32G431RB --elf-file bootloader.elf --vendor-id 0x12345678 --product-id 0x87654321 --overwrite-identification
+
+# Keep existing device identification and flash bootloader without prompting
+frankly-bootflash flash --chip STM32G431RB --elf-file bootloader.elf --vendor-id 0x12345678 --product-id 0x87654321 --keep-identification
 ```
 
 ### Create Sample ELF
@@ -100,13 +110,21 @@ Parses the bootloader ELF file and locates the `._dev_ident` section containing 
 Connects to the target microcontroller and reads existing device identification data from flash memory.
 
 ### Step 3: Smart Conflict Resolution
-If device identification already exists on the chip:
+If device identification already exists on the chip, the tool provides three modes of operation:
+
+#### Interactive Mode (Default)
 1. **First Prompt**: "Device identification already exists on chip. Overwrite? (y/N)"
    - **Yes**: Proceeds to overwrite with new vendor/product IDs
    - **No**: Presents second option
 2. **Second Prompt**: "Flash bootloader with existing device identification? (y/N)"
    - **Yes**: Flashes bootloader while preserving existing device data
    - **No**: Cancels operation safely
+
+#### Automated Modes
+- **`--overwrite-identification`**: Automatically overwrites existing device identification without prompting
+- **`--keep-identification`**: Automatically preserves existing device identification without prompting
+
+These automated modes enable unattended operation in production environments.
 
 ### Step 4: Data Modification
 The device identification array contains:
