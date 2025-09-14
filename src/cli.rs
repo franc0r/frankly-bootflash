@@ -98,6 +98,14 @@ pub enum Commands {
         #[arg(long)]
         chip: String,
 
+        /// ELF file to determine bootloader section to erase (mutually exclusive with --all)
+        #[arg(long, value_name = "FILE", conflicts_with = "all")]
+        elf_file: Option<String>,
+
+        /// Erase all flash memory on the chip (mutually exclusive with --elf-file)
+        #[arg(long, conflicts_with = "elf_file")]
+        all: bool,
+
         /// Enable verbose output with detailed progress information
         #[arg(short, long)]
         verbose: bool,

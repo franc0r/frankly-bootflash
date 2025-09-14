@@ -143,6 +143,65 @@ impl Flasher {
         Ok(())
     }
 
+    /// Erase only the sections used by the ELF file (selective bootloader erase)
+    pub fn erase_elf_sections(&mut self, elf_data: &[u8]) -> Result<()> {
+        // Create flash loader first (clone the needed data)
+        let memory_map = self.session.target().memory_map.clone();
+        let source = self.session.target().source().clone();
+        let mut loader = FlashLoader::new(memory_map, source);
+
+        // Parse the ELF file to get all programmed sections
+        let elf_file = goblin::elf::Elf::parse(elf_data).context("Failed to parse ELF file")?;
+
+        // Add data for each loadable program header
+        let mut total_size = 0;
+        for program_header in elf_file.program_headers.iter() {
+            // Only process loadable segments (PT_LOAD)
+            if program_header.p_type == goblin::elf::program_header::PT_LOAD {
+                let file_offset = program_header.p_offset as usize;
+                let file_size = program_header.p_filesz as usize;
+                let virtual_addr = program_header.p_vaddr;
+
+                if file_size > 0 {
+                    // Extract the data from this segment (not used, just validating)
+                    let _segment_data = &elf_data[file_offset..file_offset + file_size];
+
+                    // Create erase pattern (0xFF) for this segment
+                    let erase_pattern = vec![0xFFu8; file_size];
+
+                    loader
+                        .add_data(virtual_addr, &erase_pattern)
+                        .with_context(|| {
+                            format!(
+                                "Failed to add erase data for ELF segment at 0x{:08X}",
+                                virtual_addr
+                            )
+                        })?;
+
+                    total_size += file_size;
+                }
+            }
+        }
+
+        if total_size == 0 {
+            anyhow::bail!("No loadable segments found in ELF file");
+        }
+
+        // Now halt the core before erasing
+        {
+            let mut core = self.session.core(0).context("Failed to get core handle")?;
+            core.halt(std::time::Duration::from_secs(1))
+                .context("Failed to halt core before erase")?;
+        } // core is dropped here, releasing the mutable borrow
+
+        // Commit the erase operation - FlashLoader will automatically erase only the necessary sectors
+        loader
+            .commit(&mut self.session, DownloadOptions::default())
+            .context("Failed to erase ELF sections")?;
+
+        Ok(())
+    }
+
     /// Detach from target and clean up resources
     pub fn detach(self) -> Result<()> {
         // The session will be automatically dropped, cleaning up resources

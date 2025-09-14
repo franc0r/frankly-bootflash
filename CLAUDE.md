@@ -107,8 +107,17 @@ frankly-bootflash create-sample-elf --output test.elf
 # Erase chip completely
 frankly-bootflash erase --chip STM32G431RB --verbose
 
-# Test erase without actually erasing
-frankly-bootflash erase --chip STM32G431RB --dry-run --verbose
+# Selective erase - only bootloader sections
+frankly-bootflash erase --chip STM32G431RB --elf-file bootloader.elf --verbose
+
+# Complete chip erase
+frankly-bootflash erase --chip STM32G431RB --all --verbose
+
+# Test selective erase without actually erasing
+frankly-bootflash erase --chip STM32G431RB --elf-file bootloader.elf --dry-run --verbose
+
+# Test complete erase without actually erasing
+frankly-bootflash erase --chip STM32G431RB --all --dry-run --verbose
 
 # Automated overwrite without prompts
 frankly-bootflash flash --chip STM32G431RB --elf-file bootloader.elf --vendor-id 0x12345678 --product-id 0x87654321 --overwrite-identification
@@ -124,11 +133,14 @@ frankly-bootflash auto --chip STM32F103C8 --elf-file bootloader.elf --vendor-id 
 
 ### Erase Command
 ```bash
-frankly-bootflash erase --chip $CHIP_NAME [OPTIONS]
+frankly-bootflash erase --chip $CHIP_NAME [--elf-file $ELF_FILENAME | --all] [OPTIONS]
 ```
 
 **Required Arguments:**
 - `--chip` - Target chip name for probe-rs
+- **One of:**
+  - `--elf-file` - ELF file to determine bootloader sections to erase (selective)
+  - `--all` - Erase all flash memory on the chip (complete)
 
 **Optional Arguments:**
 - `--verbose` / `-v` - Enable detailed progress output

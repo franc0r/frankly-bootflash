@@ -119,38 +119,56 @@ frankly-bootflash auto --chip STM32F103C8 --elf-file bootloader.elf --vendor-id 
 
 ### Erase Command
 
-Completely erases all flash memory on the target chip:
+Provides selective or complete flash memory erase capabilities:
 
 ```bash
-frankly-bootflash erase --chip <CHIP> [OPTIONS]
+frankly-bootflash erase --chip <CHIP> [--elf-file <FILE> | --all] [OPTIONS]
 ```
 
 **Required Arguments:**
 - `--chip <CHIP>`: Target chip name for probe-rs
+- **One of the following:**
+  - `--elf-file <FILE>`: ELF file to determine bootloader sections to erase (selective erase)
+  - `--all`: Erase all flash memory on the chip (complete erase)
 
 **Optional Arguments:**
 - `--verbose` / `-v`: Enable detailed progress output
 - `--dry-run`: Show what would be erased without actually erasing
 
+**Erase Modes:**
+1. **Selective Erase** (`--elf-file`): Erases only the sections defined in the ELF file
+   - Preserves application areas not covered by the bootloader
+   - Device identification may be preserved if not in bootloader sections
+   - Safer for partial updates
+
+2. **Complete Erase** (`--all`): Erases all flash memory on the chip
+   - Completely blanks the entire flash memory
+   - Removes all data including device identification
+   - Prepares chip for fresh programming
+
 **Examples:**
 ```bash
-# Erase chip with detailed output
-frankly-bootflash erase --chip STM32G431RB --verbose
+# Selective erase - only bootloader sections
+frankly-bootflash erase --chip STM32G431RB --elf-file bootloader.elf --verbose
 
-# Test erase operation without actually erasing
-frankly-bootflash erase --chip STM32G431RB --dry-run --verbose
+# Complete chip erase
+frankly-bootflash erase --chip STM32G431RB --all --verbose
 
-# Simple erase with minimal output
-frankly-bootflash erase --chip STM32F103C8
+# Test selective erase without actually erasing
+frankly-bootflash erase --chip STM32G431RB --elf-file bootloader.elf --dry-run --verbose
+
+# Test complete erase without actually erasing
+frankly-bootflash erase --chip STM32F103C8 --all --dry-run
+
+# Simple complete erase with minimal output
+frankly-bootflash erase --chip STM32F103C8 --all
 ```
 
-⚠️ **Warning:** This command permanently erases ALL data on the chip, including:
-- Device identification data
-- Application code
-- Bootloader
-- All configuration data
+⚠️ **Warnings:**
+- **Selective Erase**: Only erases bootloader sections, application areas remain intact
+- **Complete Erase**: Permanently erases ALL data on the chip including device identification, application code, and configuration data
 
-Use this command to prepare chips for fresh programming or to recover from corrupted flash states.
+Use selective erase for bootloader updates and complete erase to prepare chips for fresh programming or recover from corrupted flash states.
 
 ## Testing Without Hardware
 

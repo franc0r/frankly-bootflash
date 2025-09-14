@@ -75,10 +75,18 @@ fn main() -> Result<()> {
         }
         Commands::Erase {
             chip,
+            elf_file,
+            all,
             verbose,
             dry_run,
         } => {
-            execute_erase_command(&chip, verbose, dry_run)?;
+            // Validate that either --elf-file or --all is specified
+            if elf_file.is_none() && !all {
+                anyhow::bail!(
+                    "Either --elf-file or --all must be specified. Use --help for more information."
+                );
+            }
+            execute_erase_command(&chip, elf_file.as_deref(), all, verbose, dry_run)?;
         }
     }
 
@@ -682,39 +690,86 @@ fn try_flash_device(
 }
 
 /// Execute chip erase command
-fn execute_erase_command(chip: &str, verbose: bool, dry_run: bool) -> Result<()> {
+fn execute_erase_command(
+    chip: &str,
+    elf_file: Option<&str>,
+    _all: bool,
+    verbose: bool,
+    dry_run: bool,
+) -> Result<()> {
+    let erase_type = if let Some(elf_path) = elf_file {
+        format!("bootloader sections from {}", elf_path)
+    } else {
+        "complete chip".to_string()
+    };
+
     if verbose {
-        println!("🧹 Frankly Bootflash - Chip Erase");
+        println!(
+            "🧹 Frankly Bootflash - {}Erase",
+            if elf_file.is_some() {
+                "Selective "
+            } else {
+                "Complete "
+            }
+        );
         println!("==================================");
         if dry_run {
             println!("🧪 DRY-RUN MODE: No actual erasing will be performed");
             println!();
         }
         println!("Target chip: {}", chip);
+        if let Some(elf_path) = elf_file {
+            println!("ELF file: {}", elf_path);
+            println!("Mode: Selective erase (bootloader sections only)");
+        } else {
+            println!("Mode: Complete chip erase (all flash memory)");
+        }
         println!();
     } else if dry_run {
-        println!("[DRY-RUN] Would erase {} completely", chip);
+        println!("[DRY-RUN] Would erase {} on {}", erase_type, chip);
     } else {
-        println!("🧹 Erasing {} completely...", chip);
+        println!("🧹 Erasing {} on {}...", erase_type, chip);
     }
 
     if dry_run {
         if verbose {
-            println!("Step 1: [DRY-RUN] Simulating chip connection...");
-            println!("Step 2: [DRY-RUN] Simulating flash memory detection...");
-            println!("Step 3: [DRY-RUN] Simulating sector erase operations...");
-            println!("Step 4: [DRY-RUN] Simulating verification...");
-            println!();
-            println!("🧪 DRY-RUN COMPLETED SUCCESSFULLY!");
-            println!("📋 Summary of operations that would be performed:");
-            println!("  • All flash memory sectors would be erased");
-            println!("  • Device identification would be cleared (0xFFFFFFFF)");
-            println!("  • All application code would be removed");
-            println!("  • Chip would be ready for fresh programming");
+            if let Some(elf_path) = elf_file {
+                println!("Step 1: [DRY-RUN] Simulating ELF file parsing...");
+                println!("Step 2: [DRY-RUN] Simulating chip connection...");
+                println!("Step 3: [DRY-RUN] Simulating bootloader section detection...");
+                println!("Step 4: [DRY-RUN] Simulating selective sector erase...");
+                println!("Step 5: [DRY-RUN] Simulating verification...");
+                println!();
+                println!("🧪 DRY-RUN COMPLETED SUCCESSFULLY!");
+                println!("📋 Summary of operations that would be performed:");
+                println!("  • ELF file '{}' would be analyzed", elf_path);
+                println!("  • Only bootloader sections would be erased");
+                println!("  • Application areas would remain untouched");
+                println!("  • Device identification might be preserved (if not in bootloader)");
+            } else {
+                println!("Step 1: [DRY-RUN] Simulating chip connection...");
+                println!("Step 2: [DRY-RUN] Simulating flash memory detection...");
+                println!("Step 3: [DRY-RUN] Simulating complete chip erase...");
+                println!("Step 4: [DRY-RUN] Simulating verification...");
+                println!();
+                println!("🧪 DRY-RUN COMPLETED SUCCESSFULLY!");
+                println!("📋 Summary of operations that would be performed:");
+                println!("  • ALL flash memory sectors would be erased");
+                println!("  • Device identification would be cleared (0xFFFFFFFF)");
+                println!("  • All application code would be removed");
+                println!("  • Chip would be completely blank");
+            }
             println!();
             println!("To perform actual erasing, run the same command without --dry-run");
         } else {
-            println!("✅ [DRY-RUN] Erase simulation completed successfully");
+            println!(
+                "✅ [DRY-RUN] {} erase simulation completed successfully",
+                if elf_file.is_some() {
+                    "Selective"
+                } else {
+                    "Complete"
+                }
+            );
         }
         return Ok(());
     }
@@ -728,25 +783,55 @@ fn execute_erase_command(chip: &str, verbose: bool, dry_run: bool) -> Result<()>
 
     if verbose {
         println!("{}", flasher.get_target_info());
-        println!("Step 2: Erasing all flash memory...");
-        println!("⚠️  This will permanently erase ALL data on the chip!");
     }
 
-    flasher.erase_chip().context("Failed to erase chip")?;
+    // Perform the appropriate erase operation
+    if let Some(elf_path) = elf_file {
+        // Selective erase based on ELF file
+        if verbose {
+            println!("Step 2: Loading ELF file...");
+        }
+
+        let elf_data = std::fs::read(elf_path)
+            .with_context(|| format!("Failed to read ELF file: {}", elf_path))?;
+
+        if verbose {
+            println!("Step 3: Erasing bootloader sections...");
+            println!("⚠️  This will erase only the sections defined in the ELF file");
+        }
+
+        flasher
+            .erase_elf_sections(&elf_data)
+            .context("Failed to erase ELF sections")?;
+    } else {
+        // Complete chip erase
+        if verbose {
+            println!("Step 2: Erasing complete chip...");
+            println!("⚠️  This will permanently erase ALL data on the chip!");
+        }
+
+        flasher.erase_chip().context("Failed to erase chip")?;
+    }
 
     if verbose {
-        println!("Step 3: Verifying erase operation...");
-        println!("Step 4: Detaching from target...");
+        let step_num = if elf_file.is_some() { 4 } else { 3 };
+        println!("Step {}: Verifying erase operation...", step_num);
+        println!("Step {}: Detaching from target...", step_num + 1);
     }
 
     flasher.detach().context("Failed to detach from target")?;
 
     if verbose {
         println!();
-        println!("✅ Chip erased successfully!");
-        println!("The chip is now completely blank and ready for fresh programming.");
+        if elf_file.is_some() {
+            println!("✅ Bootloader sections erased successfully!");
+            println!("The bootloader areas are now erased while preserving other flash content.");
+        } else {
+            println!("✅ Complete chip erase successful!");
+            println!("The chip is now completely blank and ready for fresh programming.");
+        }
     } else {
-        println!("✅ {} erased successfully", chip);
+        println!("✅ {} - {} completed successfully", chip, erase_type);
     }
 
     Ok(())
