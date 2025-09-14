@@ -41,10 +41,6 @@ impl ElfProcessor {
         if let Some(section) = dev_ident_section {
             // For now, return the section offset - in a more complete implementation,
             // we would search for the specific symbol within the section
-            println!(
-                "Found ._dev_ident section at offset: 0x{:x}",
-                section.sh_offset
-            );
             Ok(Some(section.sh_offset as usize))
         } else {
             Ok(None)
@@ -91,7 +87,6 @@ impl ElfProcessor {
                     self.elf_data[start..start + 4].copy_from_slice(&bytes);
                 }
 
-                println!("Modified device identification data in ELF");
                 Ok(())
             } else {
                 anyhow::bail!("Device identification section too small for modification");
@@ -107,7 +102,6 @@ impl ElfProcessor {
         fs::write(&path, &self.elf_data)
             .with_context(|| format!("Failed to write ELF file: {}", path.as_ref().display()))?;
 
-        println!("Written modified ELF to: {}", path.as_ref().display());
         Ok(())
     }
 

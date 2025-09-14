@@ -46,6 +46,10 @@ pub enum Commands {
         /// Dry-run mode: perform all operations except actual flashing
         #[arg(long)]
         dry_run: bool,
+
+        /// Enable verbose output with detailed progress information
+        #[arg(short, long)]
+        verbose: bool,
     },
     CreateSampleElf {
         /// Output path for the sample ELF file

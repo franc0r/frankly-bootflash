@@ -35,6 +35,7 @@ frankly-bootflash flash --chip <CHIP> --elf-file <FILE> --vendor-id <ID> --produ
 **Optional Arguments:**
 - `--device-ident-variable <VAR>`: Device identification variable name (default: `__DEVICE_IDENT__`)
 - `--dry-run`: Simulate all operations without actual flashing
+- `--verbose` / `-v`: Enable detailed progress information and step-by-step output
 
 **Example:**
 ```bash
@@ -46,6 +47,9 @@ frankly-bootflash flash --chip STM32F103C8 --elf-file bootloader.elf --vendor-id
 
 # Test without hardware (dry-run with hex values)
 frankly-bootflash flash --chip STM32F103C8 --elf-file bootloader.elf --vendor-id 0x12345678 --product-id 0x87654321 --dry-run
+
+# Verbose output for detailed information
+frankly-bootflash flash --chip STM32F103C8 --elf-file bootloader.elf --vendor-id 0x12345678 --product-id 0x87654321 --verbose
 ```
 
 ### Create Sample ELF

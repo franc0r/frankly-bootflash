@@ -12,8 +12,6 @@ pub struct Flasher {
 impl Flasher {
     /// Connect to target chip using probe-rs
     pub fn connect(chip_name: &str) -> Result<Self> {
-        println!("Searching for connected probes...");
-
         // Get list of all connected debug probes
         let lister = Lister::new();
         let probes = lister.list_all();
@@ -22,27 +20,19 @@ impl Flasher {
             anyhow::bail!("No debug probes found. Please connect a debug probe and try again.");
         }
 
-        println!("Found {} debug probe(s)", probes.len());
-
         // Use the first available probe
         let probe = probes[0].open().context("Failed to open debug probe")?;
 
-        println!("Opened debug probe: {}", probes[0].identifier);
-
         // Attach to the target chip
-        println!("Connecting to target chip: {}", chip_name);
         let session = probe
             .attach(chip_name, Permissions::default())
             .with_context(|| format!("Failed to attach to target chip: {}", chip_name))?;
-
-        println!("Successfully connected to target: {}", chip_name);
 
         Ok(Self { session })
     }
 
     /// Flash ELF data to the connected target
     pub fn flash_elf_data(&mut self, elf_data: &[u8]) -> Result<()> {
-        println!("Starting flash operation...");
 
         // Create a temporary file for the ELF data since probe-rs typically works with files
         let temp_file =
@@ -56,7 +46,6 @@ impl Flasher {
 
     /// Flash ELF file to the connected target
     pub fn flash_elf_file<P: AsRef<Path>>(&mut self, elf_path: P) -> Result<()> {
-        println!("Flashing ELF file: {}", elf_path.as_ref().display());
 
         // Read the ELF data and parse it with goblin
         let elf_data = fs::read(&elf_path)
@@ -88,29 +77,21 @@ impl Flasher {
             .commit(&mut self.session, download_options)
             .context("Failed to flash the target")?;
 
-        println!("Flash operation completed successfully!");
         Ok(())
     }
 
     /// Reset the target after flashing
     pub fn reset_target(&mut self) -> Result<()> {
-        println!("Resetting target...");
-
         let mut core = self.session.core(0).context("Failed to get core handle")?;
 
         core.reset().context("Failed to reset target")?;
 
-        println!("Target reset successfully!");
         Ok(())
     }
 
     /// Read memory from target to verify device identification
     #[allow(dead_code)]
     pub fn read_device_ident(&mut self, address: u64) -> Result<[u32; 4]> {
-        println!(
-            "Reading device identification from address: 0x{:08x}",
-            address
-        );
 
         let mut core = self.session.core(0).context("Failed to get core handle")?;
 
@@ -124,7 +105,6 @@ impl Flasher {
             data[i] = u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
         }
 
-        println!("Read device identification: {:08x?}", data);
         Ok(data)
     }
 
@@ -135,7 +115,6 @@ impl Flasher {
 
     /// Detach from target and clean up resources
     pub fn detach(self) -> Result<()> {
-        println!("Detaching from target...");
         // The session will be automatically dropped, cleaning up resources
         Ok(())
     }
@@ -144,7 +123,6 @@ impl Flasher {
 impl Drop for Flasher {
     fn drop(&mut self) {
         // Ensure clean disconnection
-        println!("Cleaning up probe-rs session...");
     }
 }
 
