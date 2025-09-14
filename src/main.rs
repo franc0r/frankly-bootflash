@@ -8,6 +8,8 @@ mod test_utils;
 use anyhow::Result;
 use clap::Parser;
 use std::io::{self, Write};
+use std::thread;
+use std::time::Duration;
 
 use cli::{Cli, Commands};
 use device_ident::DeviceIdent;
@@ -51,6 +53,25 @@ fn main() -> Result<()> {
                 "  cargo run -- flash --chip STM32F103C8 --elf-file {} --vendor-id 0x12345678 --product-id 0x87654321 --dry-run",
                 output
             );
+        }
+        Commands::Auto {
+            chip,
+            elf_file,
+            vendor_id,
+            product_id,
+            device_ident_variable,
+            verbose,
+            poll_interval,
+        } => {
+            execute_auto_mode(
+                &chip,
+                &elf_file,
+                vendor_id,
+                product_id,
+                &device_ident_variable,
+                verbose,
+                poll_interval,
+            )?;
         }
     }
 
@@ -446,10 +467,209 @@ fn calculate_hardware_address(elf_processor: &ElfProcessor, _section_offset: usi
 
     for section in &elf.section_headers {
         if let Some(section_name) = elf.shdr_strtab.get_at(section.sh_name)
-            && section_name == "._dev_ident" {
-                return Ok(section.sh_addr);
-            }
+            && section_name == "._dev_ident"
+        {
+            return Ok(section.sh_addr);
+        }
     }
 
     anyhow::bail!("Could not find ._dev_ident section virtual address");
+}
+
+/// Execute automatic mode - continuously monitor for new hardware and flash automatically
+fn execute_auto_mode(
+    chip: &str,
+    elf_file: &str,
+    vendor_id: u32,
+    product_id: u32,
+    device_ident_variable: &str,
+    verbose: bool,
+    poll_interval: u64,
+) -> Result<()> {
+    println!("🔄 Frankly Bootflash - Automatic Mode");
+    println!("=====================================");
+    println!("Target chip: {}", chip);
+    println!("ELF file: {}", elf_file);
+    println!("Vendor ID: 0x{:08X}", vendor_id);
+    println!("Product ID: 0x{:08X}", product_id);
+    println!("Poll interval: {} seconds", poll_interval);
+    println!();
+    println!("⏳ Monitoring for new {} hardware connections...", chip);
+    println!("   Press Ctrl+C to stop");
+    println!();
+
+    // Pre-load and validate the ELF file once
+    let elf_processor = ElfProcessor::load_from_file(elf_file)?;
+    if verbose {
+        println!("📁 ELF file loaded and validated");
+        elf_processor.print_info();
+        println!();
+    }
+
+    // Check if device identification section exists
+    if elf_processor
+        .find_device_ident_section(device_ident_variable)?
+        .is_none()
+    {
+        println!(
+            "⚠️  Warning: No device identification section found in ELF - this may cause issues!"
+        );
+    }
+
+    let mut device_count = 0;
+
+    loop {
+        match try_flash_device(
+            chip,
+            &elf_processor,
+            vendor_id,
+            product_id,
+            device_ident_variable,
+            verbose,
+            &mut device_count,
+        ) {
+            Ok(true) => {
+                // Device was successfully flashed
+                if verbose {
+                    println!("✅ Device #{} flashed successfully!", device_count);
+                    println!();
+                }
+            }
+            Ok(false) => {
+                // No device connected or device already flashed, continue monitoring
+            }
+            Err(e) => {
+                if verbose {
+                    println!("⚠️  Error during auto-flash: {}", e);
+                    println!("   Continuing to monitor...");
+                    println!();
+                } else {
+                    println!("⚠️  Flash error: {} - continuing...", e);
+                }
+            }
+        }
+
+        // Wait before next check
+        thread::sleep(Duration::from_secs(poll_interval));
+    }
+}
+
+/// Try to flash a single device if connected and not already flashed with current identification
+fn try_flash_device(
+    chip: &str,
+    elf_processor: &ElfProcessor,
+    vendor_id: u32,
+    product_id: u32,
+    device_ident_variable: &str,
+    verbose: bool,
+    device_count: &mut u32,
+) -> Result<bool> {
+    // Try to connect to hardware
+    let mut flasher = match Flasher::connect(chip) {
+        Ok(f) => f,
+        Err(_) => {
+            // No hardware connected or connection failed
+            return Ok(false);
+        }
+    };
+
+    if verbose {
+        println!("🔌 Device connected: {}", flasher.get_target_info());
+    }
+
+    // Check if device identification already exists and matches our target
+    if let Some(section_offset) = elf_processor.find_device_ident_section(device_ident_variable)? {
+        let hardware_address = calculate_hardware_address(elf_processor, section_offset)?;
+
+        match flasher.read_device_ident(hardware_address) {
+            Ok(hardware_data) => {
+                let hardware_ident = DeviceIdent::from_array(hardware_data);
+
+                if hardware_ident.is_programmed() {
+                    // Check if the device already has our vendor/product ID
+                    if hardware_ident.vendor_id == vendor_id
+                        && hardware_ident.product_id == product_id
+                    {
+                        if verbose {
+                            println!("⏭️  Device already flashed with correct identification:");
+                            println!("   {}", hardware_ident);
+                            println!("   Skipping device...");
+                        }
+                        flasher.detach()?;
+                        return Ok(false);
+                    }
+
+                    if verbose {
+                        println!("🔄 Device has different identification, updating...");
+                        println!(
+                            "   Current: Vendor 0x{:08X}, Product 0x{:08X}",
+                            hardware_ident.vendor_id, hardware_ident.product_id
+                        );
+                        println!(
+                            "   Target:  Vendor 0x{:08X}, Product 0x{:08X}",
+                            vendor_id, product_id
+                        );
+                    }
+                } else if verbose {
+                    println!("🆕 Blank device detected (no identification programmed)");
+                }
+            }
+            Err(e) => {
+                if verbose {
+                    println!("⚠️  Could not read device identification: {}", e);
+                    println!("   Proceeding with flashing...");
+                }
+            }
+        }
+    }
+
+    // Detach and prepare for flashing
+    flasher.detach()?;
+
+    *device_count += 1;
+
+    if verbose {
+        println!("📝 Preparing device #{} for flashing...", device_count);
+    } else {
+        println!(
+            "🔧 Flashing device #{} (Vendor: 0x{:08X}, Product: 0x{:08X})...",
+            device_count, vendor_id, product_id
+        );
+    }
+
+    // Create device identification with updated production date
+    let new_device_ident = DeviceIdent::new(vendor_id, product_id);
+    if verbose {
+        println!("   New device identification:");
+        println!("   {}", new_device_ident);
+    }
+
+    // Modify ELF with new identification
+    let mut modified_elf_processor =
+        ElfProcessor::load_from_bytes(elf_processor.get_data().to_vec())?;
+    modified_elf_processor.modify_device_ident(device_ident_variable, &new_device_ident)?;
+
+    // Flash the device
+    let mut flasher = Flasher::connect(chip)?;
+
+    if verbose {
+        println!(
+            "📡 Flashing {} bytes to device...",
+            modified_elf_processor.get_data().len()
+        );
+    }
+
+    flasher.flash_elf_data(modified_elf_processor.get_data())?;
+
+    if verbose {
+        println!("🔄 Resetting device...");
+    }
+    flasher.reset_target()?;
+    flasher.detach()?;
+
+    if !verbose {
+        println!("✅ Device #{} programmed successfully", device_count);
+    }
+
+    Ok(true)
 }

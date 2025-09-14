@@ -64,6 +64,35 @@ pub enum Commands {
         #[arg(long, value_name = "FILE")]
         output: String,
     },
+    Auto {
+        /// Target chip name for probe-rs
+        #[arg(long)]
+        chip: String,
+
+        /// ELF file containing the bootloader
+        #[arg(long, value_name = "FILE")]
+        elf_file: String,
+
+        /// 32-bit unsigned vendor ID (decimal or hex with 0x prefix)
+        #[arg(long, value_parser = parse_u32)]
+        vendor_id: u32,
+
+        /// 32-bit unsigned product ID (decimal or hex with 0x prefix)
+        #[arg(long, value_parser = parse_u32)]
+        product_id: u32,
+
+        /// Device identification variable name
+        #[arg(long, default_value = "__DEVICE_IDENT__")]
+        device_ident_variable: String,
+
+        /// Enable verbose output with detailed progress information
+        #[arg(short, long)]
+        verbose: bool,
+
+        /// Poll interval in seconds for checking new hardware connections
+        #[arg(long, default_value = "2")]
+        poll_interval: u64,
+    },
 }
 
 #[cfg(test)]

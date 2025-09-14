@@ -72,6 +72,22 @@ frankly-bootflash flash --chip $CHIP_NAME --elf-file $ELF_FILENAME --vendor-id $
 - `--overwrite-identification` - Automatically overwrite existing device identification without prompting
 - `--keep-identification` - Keep existing device identification without prompting (mutually exclusive with `--overwrite-identification`)
 
+### Auto Command (Production Mode)
+```bash
+frankly-bootflash auto --chip $CHIP_NAME --elf-file $ELF_FILENAME --vendor-id $VENDOR_ID --product-id $PRODUCT_ID [OPTIONS]
+```
+
+**Required Arguments:**
+- `--chip` - Target chip name for probe-rs
+- `--elf-file` - ELF file containing the bootloader
+- `--vendor-id` - 32-bit vendor identifier (supports hex with 0x prefix or decimal)
+- `--product-id` - 32-bit product identifier (supports hex with 0x prefix or decimal)
+
+**Optional Arguments:**
+- `--device-ident-variable` - Device ident variable name (default: `__DEVICE_IDENT__`)
+- `--verbose` / `-v` - Enable detailed progress output
+- `--poll-interval` - Poll interval in seconds for checking new hardware (default: 2)
+
 ### Create Sample ELF Command
 ```bash
 frankly-bootflash create-sample-elf --output $OUTPUT_FILE
@@ -93,6 +109,12 @@ frankly-bootflash flash --chip STM32G431RB --elf-file bootloader.elf --vendor-id
 
 # Automated keep existing identification without prompts
 frankly-bootflash flash --chip STM32G431RB --elf-file bootloader.elf --vendor-id 0x12345678 --product-id 0x87654321 --keep-identification
+
+# Automatic production mode with continuous monitoring
+frankly-bootflash auto --chip STM32G431RB --elf-file bootloader.elf --vendor-id 0x12345678 --product-id 0x87654321
+
+# Verbose auto mode with custom poll interval
+frankly-bootflash auto --chip STM32F103C8 --elf-file bootloader.elf --vendor-id 0x11111111 --product-id 0x22222222 --verbose --poll-interval 5
 ```
 
 ## Project Structure
@@ -136,6 +158,15 @@ The tool implements a complete bootloader flashing solution:
    - Dry-run testing without hardware requirements
    - Hexadecimal input support with 0x prefix recognition
    - 32-bit range validation for vendor/product IDs
+   - Continuous automatic mode for production environments
+
+5. **Automatic Production Mode**:
+   - Continuous monitoring for new hardware connections
+   - Automatic device detection and flashing
+   - Skips devices already programmed with matching identification
+   - Updates production date for each device automatically
+   - Configurable polling interval for hardware detection
+   - Production-optimized with minimal console output
 
 The device identification array structure (from bootloader C code):
 ```c
@@ -185,4 +216,7 @@ cargo run -- flash --chip STM32G431RB --elf-file data/franklyboot_nucleo_g431rb.
 
 # Test automated keep identification without prompts
 cargo run -- flash --chip STM32G431RB --elf-file data/franklyboot_nucleo_g431rb.elf --vendor-id 0x33333333 --product-id 0x44444444 --keep-identification
+
+# Test automatic production mode (use timeout to stop)
+timeout 30s cargo run -- auto --chip STM32G431RB --elf-file data/franklyboot_nucleo_g431rb.elf --vendor-id 0x12345678 --product-id 0x87654321 --verbose
 ```

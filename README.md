@@ -8,6 +8,7 @@ This Rust CLI tool flashes the Francor Frankly-Bootloader to blank microcontroll
 - **Hardware Programming**: Uses probe-rs for reliable STM32 chip programming
 - **Safe Operations**: Detects existing device data on-chip and in ELF files, with interactive prompts for overwrite confirmation
 - **Smart Device Management**: Option to preserve existing device identification or flash with current data
+- **Automatic Production Mode**: Continuous monitoring and auto-flashing for production environments
 - **Testing Support**: Comprehensive dry-run mode for testing without hardware
 - **Production Ready**: Automatic production date calculation and validation
 
@@ -77,6 +78,43 @@ frankly-bootflash create-sample-elf --output <FILE>
 **Example:**
 ```bash
 frankly-bootflash create-sample-elf --output test_bootloader.elf
+```
+
+### Auto Command (Production Mode)
+
+Continuously monitors for new hardware connections and automatically flashes them:
+
+```bash
+frankly-bootflash auto --chip <CHIP> --elf-file <FILE> --vendor-id <ID> --product-id <ID> [OPTIONS]
+```
+
+**Required Arguments:**
+- `--chip <CHIP>`: Target chip name for probe-rs
+- `--elf-file <FILE>`: ELF file containing the bootloader
+- `--vendor-id <ID>`: 32-bit vendor identifier (supports hex with 0x prefix or decimal)
+- `--product-id <ID>`: 32-bit product identifier (supports hex with 0x prefix or decimal)
+
+**Optional Arguments:**
+- `--device-ident-variable <VAR>`: Device identification variable name (default: `__DEVICE_IDENT__`)
+- `--verbose` / `-v`: Enable detailed progress output
+- `--poll-interval <SECONDS>`: Poll interval for checking new hardware (default: 2 seconds)
+
+**Features:**
+- ✅ Automatic device detection and flashing
+- ✅ Skips devices already programmed with matching vendor/product IDs
+- ✅ Updates production date for each device automatically
+- ✅ Continuous monitoring with configurable poll interval
+- ✅ Production-ready with minimal console output
+
+**Examples:**
+```bash
+# Production mode with minimal output
+frankly-bootflash auto --chip STM32G431RB --elf-file bootloader.elf --vendor-id 0x12345678 --product-id 0x87654321
+
+# Verbose monitoring with custom poll interval
+frankly-bootflash auto --chip STM32F103C8 --elf-file bootloader.elf --vendor-id 305419896 --product-id 2271560481 --verbose --poll-interval 5
+
+# Stop with Ctrl+C
 ```
 
 ## Testing Without Hardware
