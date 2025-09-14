@@ -1,28 +1,93 @@
-# Overview
+# Frankly Bootflash Tool
 
-This tool flashes the francor Frankly-Bootloader to blank microcontrollers, to be able to receive updates via the firmware update tool.
+This Rust CLI tool flashes the Francor Frankly-Bootloader to blank microcontrollers, enabling them to receive firmware updates via the Frankly update tool.
 
-The tool takes an elf file, which contains the bootloader, updates the device identification data and flashes it to the device.
+## Features
 
-## Usage
+- **ELF Processing**: Parses bootloader ELF files and modifies device identification data
+- **Hardware Programming**: Uses probe-rs for reliable STM32 chip programming
+- **Safe Operations**: Detects existing device data and prompts for confirmation before overwriting
+- **Testing Support**: Comprehensive dry-run mode for testing without hardware
+- **Production Ready**: Automatic production date calculation and validation
 
-frankly-bootflash flash --elf-file $ELF_FILENAME --vendor-id $VENDOR_ID --product-id $PRODUCT_ID --device-ident-variable $DEVICE_IDENT_VAR_NAME
+## Installation
 
-Arguments:
+```bash
+cargo build --release
+```
 
-- chip $CHIP_NAME
-- vendor-id: 32-bit unsigned int number
-- product-id: 32-bit unsigned int number
-- elf-file: Name of the elf-file containing the bootloader
-- device-ident: Device ident variable name (optional; default: __DEVICE_IDENT__)
+## Commands
 
-The bootflash application reads the elf file and stores a temporary elf file containing the device identification data. The variable is initialized with 0xFFFFFFFF within the bootloader. 
-It has to be filled with the:
-- Vendor-ID: 32-bit unsigned int number (acquired via argument)
-- Product-ID: 32-bit unsigned int number (acquired via argument)
-- Production-Date: Calculated seconds since 01.01.2020 
+### Flash Command
 
-*Note: The bootflash application first reads the device-ident address from the chip and checks if identification data is already present. If data is found it is asked if it shall be overwritten or kept.*
+Programs a bootloader ELF file to a target microcontroller:
+
+```bash
+frankly-bootflash flash --chip <CHIP> --elf-file <FILE> --vendor-id <ID> --product-id <ID> [OPTIONS]
+```
+
+**Required Arguments:**
+- `--chip <CHIP>`: Target chip name for probe-rs (e.g., STM32F103C8)
+- `--elf-file <FILE>`: ELF file containing the bootloader
+- `--vendor-id <ID>`: 32-bit unsigned vendor identifier (decimal)
+- `--product-id <ID>`: 32-bit unsigned product identifier (decimal)
+
+**Optional Arguments:**
+- `--device-ident-variable <VAR>`: Device identification variable name (default: `__DEVICE_IDENT__`)
+- `--dry-run`: Simulate all operations without actual flashing
+
+**Example:**
+```bash
+# Flash to real hardware
+frankly-bootflash flash --chip STM32F103C8 --elf-file bootloader.elf --vendor-id 305419896 --product-id 2271560481
+
+# Test without hardware (dry-run)
+frankly-bootflash flash --chip STM32F103C8 --elf-file bootloader.elf --vendor-id 305419896 --product-id 2271560481 --dry-run
+```
+
+### Create Sample ELF
+
+Creates a sample ELF file for testing purposes:
+
+```bash
+frankly-bootflash create-sample-elf --output <FILE>
+```
+
+**Example:**
+```bash
+frankly-bootflash create-sample-elf --output test_bootloader.elf
+```
+
+## Testing Without Hardware
+
+The tool includes comprehensive testing capabilities that don't require physical hardware:
+
+1. **Create a test ELF file:**
+   ```bash
+   frankly-bootflash create-sample-elf --output test.elf
+   ```
+
+2. **Run in dry-run mode:**
+   ```bash
+   frankly-bootflash flash --chip STM32F103C8 --elf-file test.elf --vendor-id 305419896 --product-id 2271560481 --dry-run
+   ```
+
+The dry-run mode validates:
+- ELF file parsing and section identification
+- Device identification data modification
+- Production date calculation
+- All error handling and user interactions
+
+## Device Identification Process
+
+The tool modifies the device identification array in the `._dev_ident` section with:
+
+- **Vendor ID**: 32-bit identifier provided via command line
+- **Product ID**: 32-bit identifier provided via command line
+- **Production Date**: Automatically calculated as seconds since January 1, 2020
+- **Unused**: Reserved field (set to 0xFFFFFFFF)
+
+The bootloader must contain an uninitialized device identification array:
 
 Requirement for the bootloader-application, how the device identification has to look like:
 
@@ -47,11 +112,54 @@ volatile uint32_t __DEVICE_IDENT__[4U]
 #pragma pack(pop)
 ```
 
-## Further Information
+## Development
 
-The bootflash application is tested with STM32-Chips.
+### Build Commands
 
-It uses probe-rs with cargo flash to program the chips.
+```bash
+# Build for development
+cargo build
+
+# Build for release
+cargo build --release
+
+# Run tests
+cargo test
+
+# Check code without building
+cargo check
+
+# Format code
+cargo fmt
+
+# Lint code
+cargo clippy
+```
+
+### Architecture
+
+The tool is built with a modular Rust architecture:
+
+- **CLI Module**: Command-line argument parsing with `clap`
+- **ELF Processor**: ELF file parsing and modification using `goblin`
+- **Device Identification**: Data structures and production date calculation
+- **Flasher**: probe-rs integration for hardware programming
+- **Test Utils**: Sample ELF generation for testing
+
+### Dependencies
+
+- `clap` v4.4 - CLI argument parsing
+- `goblin` v0.10 - ELF file manipulation
+- `probe-rs` v0.25 - Microcontroller programming
+- `anyhow` v1.0 - Error handling
+- `chrono` v0.4 - Date/time calculations
+- `tempfile` v3.0 - Temporary file handling
+
+## Hardware Support
+
+- **Primary Target**: STM32 microcontrollers
+- **Debug Probes**: All probe-rs supported debuggers (ST-Link, J-Link, DAPLink, etc.)
+- **Programming Interface**: SWD/JTAG via probe-rs
 
 ## Related repositories
 
